@@ -7,16 +7,14 @@ export class UIManager {
     populateCSVSelector(csvFiles) {
         const selector = document.getElementById('csv-selector');
         
-        // Garder l'option par défaut
         selector.innerHTML = '<option value="default">Sélectionner un fichier CSV</option>';
         
-        // Ajouter les fichiers CSV du dépôt GitHub
         csvFiles.forEach(file => {
             const option = document.createElement('option');
             option.value = file.name;
             option.textContent = file.name;
             option.dataset.downloadUrl = file.download_url;
-            option.selected = true; // Sélectionner le premier fichier par défaut
+            option.selected = true;
             selector.appendChild(option);
         });
     }
@@ -39,7 +37,6 @@ export class UIManager {
         document.getElementById('current-box-number').textContent = boxNumber;
         document.getElementById('cards-list-container').classList.remove('hidden');
         
-        // Scroll to the list
         setTimeout(() => {
             document.getElementById('cards-list-container').scrollIntoView({ 
                 behavior: 'smooth', 
@@ -48,7 +45,6 @@ export class UIManager {
         }, 100);
     }
     
-    // Dans ui.js, modifiez la méthode createCardElement
     createCardElement(card, reviewIntervals) {
         const element = document.createElement('div');
         element.className = 'card-item flex items-start gap-3 p-3 hover:bg-gray-100 rounded-lg cursor-pointer';
@@ -85,14 +81,12 @@ export class UIManager {
         return element;
     }
     
-    // Dans ui.js, modifiez la méthode showCardViewer
     showCardViewer(card) {
         this.app.currentCard = card;
         
         document.getElementById('question-content').innerHTML = '';
         document.getElementById('answer-content').innerHTML = '';
         
-        // Afficher la question
         if (card.question) {
             const textElement = document.createElement('div');
             textElement.textContent = card.question;
@@ -109,7 +103,6 @@ export class UIManager {
             document.getElementById('question-content').appendChild(imgElement);
         }
         
-        // Préparer la réponse
         if (card.answer) {
             const textElement = document.createElement('div');
             textElement.textContent = card.answer;
@@ -138,21 +131,17 @@ export class UIManager {
         document.getElementById('flashcard-container').classList.add('hidden');
     }
     
-    // Dans ui.js, modifiez la méthode showCardEditor
     showCardEditor(card = null) {
         const form = document.getElementById('card-form');
         const title = document.getElementById('editor-title');
         
         if (card) {
-            // Mode édition
             title.textContent = 'Modifier la carte';
             document.getElementById('card-id').value = card.id;
             document.getElementById('card-question').value = card.question;
             
-            // Pour les images, extraire seulement le nom du fichier de l'URL complète
             if (card.questionImage) {
                 let questionImageValue = card.questionImage;
-                // Si c'est une URL, extraire le nom du fichier
                 if (questionImageValue.includes('/')) {
                     const parts = questionImageValue.split('/');
                     questionImageValue = parts[parts.length - 1];
@@ -166,7 +155,6 @@ export class UIManager {
             
             if (card.answerImage) {
                 let answerImageValue = card.answerImage;
-                // Si c'est une URL, extraire le nom du fichier
                 if (answerImageValue.includes('/')) {
                     const parts = answerImageValue.split('/');
                     answerImageValue = parts[parts.length - 1];
@@ -176,7 +164,6 @@ export class UIManager {
                 document.getElementById('card-answer-image').value = '';
             }
             
-            // Afficher les prévisualisations d'images (optionnel)
             if (card.questionImage) {
                 const imageUrl = this.app.github.getImageUrl(card.questionImage, 'question');
                 document.getElementById('question-image-preview').src = imageUrl;
@@ -195,14 +182,16 @@ export class UIManager {
                 document.getElementById('answer-image-preview').style.display = 'none';
             }
         } else {
-            // Mode création
             title.textContent = 'Nouvelle carte';
             form.reset();
             document.getElementById('card-id').value = '';
             
-            // Cacher les prévisualisations d'images
             document.getElementById('question-image-preview').style.display = 'none';
             document.getElementById('answer-image-preview').style.display = 'none';
+            
+            if (!this.app.imageBasePath) {
+                this.promptForImagePath();
+            }
         }
         
         document.getElementById('card-editor').classList.remove('hidden');
@@ -237,24 +226,38 @@ export class UIManager {
         });
     }
     
+    promptForImagePath() {
+        const path = prompt('Veuillez spécifier le répertoire de base pour les images:');
+        if (path) {
+            this.app.imageBasePath = path;
+            localStorage.setItem('leitnerImageBasePath', path);
+            alert(`Répertoire des images défini: ${path}`);
+        }
+    }
+    
+    promptForSavePath() {
+        const path = prompt('Veuillez spécifier le répertoire de sauvegarde pour les fichiers CSV:');
+        if (path) {
+            this.app.csvSavePath = path;
+            localStorage.setItem('leitnerCSVSavePath', path);
+            this.app.crud.exportToCSV();
+        }
+    }
+    
     bindEvents() {
-        // Fermer la liste des cartes
         document.getElementById('close-cards-list').addEventListener('click', () => {
             document.getElementById('cards-list-container').classList.add('hidden');
         });
         
-        // Annuler l'édition
         document.getElementById('cancel-edit').addEventListener('click', () => {
             this.hideCardEditor();
         });
         
-        // Bouton voir la réponse
         document.getElementById('show-answer-btn').addEventListener('click', () => {
             document.getElementById('answer-section').classList.remove('hidden');
             document.getElementById('show-answer-btn').style.display = 'none';
         });
         
-        // Gestion des réponses
         document.getElementById('wrong-answer').addEventListener('click', () => {
             this.app.processAnswer(false);
         });
@@ -263,7 +266,6 @@ export class UIManager {
             this.app.processAnswer(true);
         });
         
-        // Boutons dans le visualisateur de carte
         document.getElementById('edit-card-btn').addEventListener('click', () => {
             this.hideCardViewer();
             this.showCardEditor(this.app.currentCard);
@@ -276,7 +278,6 @@ export class UIManager {
             }
         });
         
-        // Sélection d'un fichier CSV
         document.getElementById('csv-selector').addEventListener('change', (e) => {
             const selectedOption = e.target.options[e.target.selectedIndex];
             if (selectedOption.dataset.downloadUrl) {
@@ -286,7 +287,6 @@ export class UIManager {
             }
         });
         
-        // Bouton nouvelle carte
         document.getElementById('add-card-btn').addEventListener('click', () => {
             if (this.app.currentCSV === 'default') {
                 alert('Veuillez d\'abord sélectionner ou créer un fichier CSV');
@@ -295,7 +295,6 @@ export class UIManager {
             this.showCardEditor();
         });
         
-        // Soumission du formulaire
         document.getElementById('card-form').addEventListener('submit', (e) => {
             e.preventDefault();
             this.app.crud.saveCard({
@@ -307,7 +306,6 @@ export class UIManager {
             });
         });
         
-        // Charger un CSV
         document.getElementById('load-csv').addEventListener('click', () => {
             const selectedCSV = document.getElementById('csv-selector').value;
             if (selectedCSV && selectedCSV !== 'default') {
@@ -324,18 +322,15 @@ export class UIManager {
             }
         });
         
-        // Créer un nouveau CSV
         document.getElementById('create-csv').addEventListener('click', () => {
             document.getElementById('new-csv-form').classList.remove('hidden');
         });
         
-        // Sauvegarder un nouveau CSV
         document.getElementById('save-new-csv').addEventListener('click', () => {
             const newName = document.getElementById('new-csv-name').value.trim();
             if (newName) {
                 const csvName = newName.endsWith('.csv') ? newName : `${newName}.csv`;
                 
-                // Ajouter au sélecteur
                 const selector = document.getElementById('csv-selector');
                 const option = document.createElement('option');
                 option.value = csvName;
@@ -343,14 +338,11 @@ export class UIManager {
                 selector.appendChild(option);
                 selector.value = csvName;
                 
-                // Sauvegarder la liste
                 this.app.crud.saveCSVList();
                 
-                // Cacher le formulaire
                 document.getElementById('new-csv-form').classList.add('hidden');
                 document.getElementById('new-csv-name').value = '';
                 
-                // Charger le nouveau CSV
                 this.app.currentCSV = csvName;
                 this.app.flashcards = [];
                 this.app.saveFlashcards();
@@ -361,30 +353,31 @@ export class UIManager {
             }
         });
         
-        // Exporter en CSV
         document.getElementById('download-csv').addEventListener('click', () => {
             if (this.app.currentCSV === 'default') {
                 alert('Veuillez d\'abord sélectionner ou créer un fichier CSV');
                 return;
             }
-            this.app.crud.exportToCSV();
+            
+            if (!this.app.csvSavePath) {
+                this.promptForSavePath();
+            } else {
+                this.app.crud.exportToCSV();
+            }
         });
         
-        // Importer un CSV
         document.getElementById('import-csv').addEventListener('click', () => {
             document.getElementById('csv-file').click();
         });
         
         document.getElementById('csv-file').addEventListener('change', (e) => {
             if (e.target.files.length > 0) {
-                // Demander le nom du fichier
                 const fileName = prompt('Entrez un nom pour ce fichier CSV:', 
                     e.target.files[0].name.endsWith('.csv') 
                         ? e.target.files[0].name 
                         : `${e.target.files[0].name}.csv`);
                 
                 if (fileName) {
-                    // Ajouter au sélecteur
                     const selector = document.getElementById('csv-selector');
                     const option = document.createElement('option');
                     option.value = fileName;
@@ -392,17 +385,12 @@ export class UIManager {
                     selector.appendChild(option);
                     selector.value = fileName;
                     
-                    // Sauvegarder la liste
                     this.app.crud.saveCSVList();
-                    
-                    // Importer les données
                     this.app.crud.importFromCSV(e.target.files[0]);
                 }
             }
         });
- 
 
-        // Gestion des images
         document.getElementById('browse-question-image').addEventListener('click', () => {
             document.getElementById('question-image-upload').click();
         });
@@ -410,12 +398,9 @@ export class UIManager {
         document.getElementById('question-image-upload').addEventListener('change', (e) => {
             if (e.target.files.length > 0) {
                 const file = e.target.files[0];
-                // Stocker le fichier pour l'upload ultérieur
                 this.app.currentQuestionImageFile = file;
-                // Afficher seulement le nom du fichier dans le champ
                 document.getElementById('card-question-image').value = file.name;
                 
-                // Prévisualisation temporaire (optionnelle)
                 const reader = new FileReader();
                 reader.onload = (event) => {
                     document.getElementById('question-image-preview').src = event.target.result;
@@ -425,7 +410,6 @@ export class UIManager {
             }
         });
 
-
         document.getElementById('browse-answer-image').addEventListener('click', () => {
             document.getElementById('answer-image-upload').click();
         });
@@ -433,12 +417,9 @@ export class UIManager {
         document.getElementById('answer-image-upload').addEventListener('change', (e) => {
             if (e.target.files.length > 0) {
                 const file = e.target.files[0];
-                // Stocker le fichier pour l'upload ultérieur
                 this.app.currentAnswerImageFile = file;
-                // Afficher seulement le nom du fichier dans le champ
                 document.getElementById('card-answer-image').value = file.name;
                 
-                // Prévisualisation temporaire (optionnelle)
                 const reader = new FileReader();
                 reader.onload = (event) => {
                     document.getElementById('answer-image-preview').src = event.target.result;
@@ -447,6 +428,5 @@ export class UIManager {
                 reader.readAsDataURL(file);
             }
         });        
-
     }
 }

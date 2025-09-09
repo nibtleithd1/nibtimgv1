@@ -45,12 +45,10 @@ export class GitHubManager {
             
             const contents = await this.apiRequest(endpoint);
             
-            // Filtrer les fichiers CSV
             this.csvFiles = contents.filter(item => 
                 item.type === 'file' && item.name.endsWith('.csv')
             );
             
-            // Sauvegarder la liste pour une utilisation hors ligne
             const csvList = this.csvFiles.map(file => file.name);
             localStorage.setItem('leitnerCSVList', JSON.stringify(csvList));
             
@@ -81,7 +79,6 @@ export class GitHubManager {
             throw new Error('Fichier CSV vide ou mal formaté');
         }
         
-        // Vérifier l'en-tête
         const headers = lines[0].split(',').map(h => h.trim());
         const expectedHeaders = [
             'question_content',
@@ -96,14 +93,13 @@ export class GitHubManager {
             throw new Error('Format de fichier CSV invalide. Les en-têtes doivent être: ' + expectedHeaders.join(', '));
         }
         
-        // Parser les données
         const importedCards = [];
         for (let i = 1; i < lines.length; i++) {
             const values = this.parseCSVLine(lines[i]);
             if (values.length < 6) continue;
             
             importedCards.push({
-                id: Date.now() + i, // ID unique
+                id: Date.now() + i,
                 question: values[0].replace(/^"|"$/g, ''),
                 questionImage: values[1].replace(/^"|"$/g, ''),
                 answer: values[2].replace(/^"|"$/g, ''),
@@ -141,24 +137,17 @@ export class GitHubManager {
     getImageUrl(imagePath, imageType = 'question') {
         if (!imagePath) return null;
         
-        // Si c'est déjà une URL complète, la retourner telle quelle
         if (imagePath.startsWith('http')) return imagePath;
-        
-        // Si c'est une image encodée en base64 (data URL), la retourner
         if (imagePath.startsWith('data:')) return imagePath;
         
-        // Construire l'URL GitHub pour l'image
         const baseUrl = `https://raw.githubusercontent.com/${this.config.repoOwner}/${this.config.repoName}/main/`;
         
-        // Utiliser le chemin du dépôt comme base
         let fullPath = this.config.repoPath || '';
         
-        // Ajouter un slash si nécessaire
         if (fullPath && !fullPath.endsWith('/')) {
             fullPath += '/';
         }
         
-        // Si le chemin commence déjà par images_questions ou images_reponses
         if (imagePath.startsWith('images_questions/')) {
             fullPath += imagePath;
         } 
@@ -166,42 +155,36 @@ export class GitHubManager {
             fullPath += imagePath;
         }
         else {
-            // Déterminer le répertoire en fonction du type d'image
             if (imageType === 'question') {
                 fullPath += 'images_questions/';
             } else if (imageType === 'answer') {
                 fullPath += 'images_reponses/';
             }
             
-            // Ajouter le nom du fichier image
             fullPath += imagePath;
         }
         
         return baseUrl + fullPath;
     }
+    
     simplifyImagePath(imageUrl, imageType = 'question') {
         if (!imageUrl) return '';
         
-        // Si c'est une URL GitHub, extraire juste le nom du fichier
         if (imageUrl.includes('raw.githubusercontent.com')) {
             const parts = imageUrl.split('/');
             const filename = parts[parts.length - 1];
             
-            // Pour les images questions
             if (imageUrl.includes('images_questions')) {
                 return `images_questions/${filename}`;
             }
-            // Pour les images réponses
             else if (imageUrl.includes('images_reponses')) {
                 return `images_reponses/${filename}`;
             }
-            // Pour les autres cas, retourner juste le nom du fichier
             else {
                 return filename;
             }
         }
         
-        // Pour les autres types d'URL, les retourner telles quelles
         return imageUrl;
     }
 }

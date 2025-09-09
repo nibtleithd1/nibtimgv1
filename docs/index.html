@@ -5,10 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Système Leitner - Gestion de Flashcards</title>
     <link rel="stylesheet" href="style.css">
-        <!-- Icône du site (favicon) -->
     <link rel="icon" type="image/jpg" href="ai-generated-9012106_1280.jpg">
-    <!-- Variante avec un .ico classique -->
-    <!-- <link rel="icon" href="favicon.ico" type="image/x-icon"> -->
 </head>
 <body class="site-background text-gray-800">
     <div class="container mx-auto max-w-6xl p-5">
@@ -27,7 +24,7 @@
                         + Nouvelle carte
                     </button>
                     <button id="download-csv" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 flex-1 md:flex-none">
-                        Télécharger CSV
+                        Sauvegarder CSV
                     </button>
                     <button id="import-csv" class="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700 flex-1 md:flex-none">
                         Importer CSV
@@ -59,10 +56,12 @@
                 </div>
             </div>
         </div>
+
         <!-- Boîtes Leitner -->
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
             <!-- Les boîtes seront générées dynamiquement -->
         </div>
+
         <!-- Liste des cartes -->
         <div id="cards-list-container" class="hidden bg-white rounded-lg shadow-md p-5 mb-6">
             <div class="flex justify-between items-center mb-4">
@@ -161,81 +160,118 @@
         <div id="admin-panel" class="hidden fixed inset-0 flex items-center justify-center p-5 z-50 bg-black bg-opacity-50">
             <div class="bg-white rounded-xl shadow-2xl p-6 max-w-3xl w-full max-h-[90vh] overflow-y-auto">
                 <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-xl font-bold">Paramètres Administrateur</h3>
+                    <h3 class="text-xl font-bold">Paramètres</h3>
                     <button id="close-admin" class="text-gray-500 hover:text-gray-700 text-xl">
                         ✕
                     </button>
                 </div>
 
                 <div class="space-y-6">
-                    <!-- Configuration GitHub -->
-                    <div class="github-config bg-gray-100 rounded-lg p-4">
-                        <h4 class="font-bold text-lg mb-3">Configuration GitHub</h4>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Propriétaire du dépôt</label>
-                                <input type="text" id="repo-owner" class="w-full p-2 border rounded" placeholder="votre-nom-utilisateur">
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Nom du dépôt</label>
-                                <input type="text" id="repo-name" class="w-full p-2 border rounded" placeholder="nom-du-dépôt">
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Chemin du dossier (optionnel)</label>
-                                <input type="text" id="repo-path" class="w-full p-2 border rounded" placeholder="docs/">
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1">Token d'accès (optionnel)</label>
-                                <input type="password" id="github-token" class="w-full p-2 border rounded" placeholder="ghp_xxx">
-                                <p class="text-xs text-gray-500 mt-1">Nécessaire seulement pour les dépôts privés</p>
-                            </div>
-                        </div>
-                        <button id="load-github-csv" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-                            Charger les fichiers depuis GitHub
-                        </button>
-                    </div>
-
-                    <!-- Intervalles de révision -->
+                    <!-- Intervalles de révision simplifiés -->
                     <div class="intervals-config bg-gray-100 rounded-lg p-4">
-                        <h4 class="font-bold text-lg mb-3">Intervalles de révision (en heures)</h4>
-                        <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
+                        <h4 class="font-bold text-lg mb-3">Intervalles de révision</h4>
+                        <div class="grid grid-cols-1 md:grid-cols-5 gap-3 mb-4">
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Boîte 1</label>
-                                <input type="number" id="interval-1" class="interval-input p-2 border rounded" min="1" value="1">
+                                <div class="flex gap-2">
+                                    <input type="number" id="interval-1-value" class="interval-input p-2 border rounded w-16" min="1" value="4">
+                                    <select id="interval-1-unit" class="p-2 border rounded">
+                                        <option value="hours">heures</option>
+                                        <option value="days">jours</option>
+                                    </select>
+                                </div>
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Boîte 2</label>
-                                <input type="number" id="interval-2" class="interval-input p-2 border rounded" min="1" value="3">
+                                <div class="flex gap-2">
+                                    <input type="number" id="interval-2-value" class="interval-input p-2 border rounded w-16" min="1" value="12">
+                                    <select id="interval-2-unit" class="p-2 border rounded">
+                                        <option value="hours">heures</option>
+                                        <option value="days">jours</option>
+                                    </select>
+                                </div>
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Boîte 3</label>
-                                <input type="number" id="interval-3" class="interval-input p-2 border rounded" min="1" value="9">
+                                <div class="flex gap-2">
+                                    <input type="number" id="interval-3-value" class="interval-input p-2 border rounded w-16" min="1" value="36">
+                                    <select id="interval-3-unit" class="p-2 border rounded">
+                                        <option value="hours">heures</option>
+                                        <option value="days" selected>jours</option>
+                                    </select>
+                                </div>
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Boîte 4</label>
-                                <input type="number" id="interval-4" class="interval-input p-2 border rounded" min="1" value="27">
+                                <div class="flex gap-2">
+                                    <input type="number" id="interval-4-value" class="interval-input p-2 border rounded w-16" min="1" value="5">
+                                    <select id="interval-4-unit" class="p-2 border rounded">
+                                        <option value="hours">heures</option>
+                                        <option value="days" selected>jours</option>
+                                    </select>
+                                </div>
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Boîte 5</label>
-                                <input type="number" id="interval-5" class="interval-input p-2 border rounded" min="1" value="81">
+                                <div class="flex gap-2">
+                                    <input type="number" id="interval-5-value" class="interval-input p-2 border rounded w-16" min="1" value="15">
+                                    <select id="interval-5-unit" class="p-2 border rounded">
+                                        <option value="hours">heures</option>
+                                        <option value="days" selected>jours</option>
+                                    </select>
+                                </div>
                             </div>
                         </div>
                         <div class="mt-4 flex justify-end">
                             <button id="save-intervals" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">
-                                Sauvegarder les intervalles
+                                Sauvegarder
                             </button>
                         </div>
                     </div>
 
-                    <!-- Actions administratives -->
+                    <!-- Chemins de sauvegarde -->
+                    <div class="paths-config bg-gray-100 rounded-lg p-4">
+                        <h4 class="font-bold text-lg mb-3">Chemins de sauvegarde</h4>
+                        <div class="space-y-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Répertoire images</label>
+                                <input type="text" id="image-path" class="w-full p-2 border rounded" 
+                                       placeholder="chemin/vers/images" value="">
+                                <button id="set-image-path" class="bg-gray-200 px-3 py-1 rounded mt-2 text-sm">
+                                    Définir
+                                </button>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Répertoire CSV</label>
+                                <input type="text" id="csv-path" class="w-full p-2 border rounded" 
+                                       placeholder="chemin/vers/csv" value="">
+                                <button id="set-csv-path" class="bg-gray-200 px-3 py-1 rounded mt-2 text-sm">
+                                    Définir
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Historique -->
+                    <div class="history-section bg-gray-100 rounded-lg p-4">
+                        <h4 class="font-bold text-lg mb-3">Historique des révisions</h4>
+                        <div id="history-list" class="max-h-40 overflow-y-auto">
+                            <!-- L'historique sera chargé ici -->
+                        </div>
+                        <button id="clear-history" class="bg-red-500 text-white px-3 py-1 rounded mt-2 text-sm">
+                            Effacer l'historique
+                        </button>
+                    </div>
+
+                    <!-- Actions -->
                     <div class="admin-actions bg-gray-100 rounded-lg p-4">
                         <h4 class="font-bold text-lg mb-3">Actions</h4>
                         <div class="flex flex-wrap gap-2">
                             <button id="reset-all" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">
-                                Réinitialiser toutes les données
+                                Réinitialiser
                             </button>
                             <button id="export-all" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-                                Exporter toutes les données
+                                Exporter données
                             </button>
                         </div>
                     </div>
