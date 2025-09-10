@@ -6,6 +6,7 @@
     <title>Système Leitner - Gestion de Flashcards</title>
     <link rel="stylesheet" href="style.css">
     <link rel="icon" type="image/jpg" href="ai-generated-9012106_1280.jpg">
+    <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="site-background text-gray-800">
     <div class="container mx-auto max-w-6xl p-5">
@@ -280,8 +281,1025 @@
         </div>
     </div>
 
-    <!-- Chargement des modules JavaScript -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script type="module" src="app.js"></script>
+    <!-- Code JavaScript unifié -->
+    <script>
+        // GitHubManager
+        class GitHubManager {
+            constructor() {
+                this.config = {
+                    repoOwner: 'leitexper1',
+                    repoName: 'leitexp',
+                    repoPath: 'docs/',
+                    githubToken: ''
+                };
+                this.csvFiles = [];
+            }
+            
+            setConfig(config) {
+                this.config = { ...this.config, ...config };
+            }
+            
+            async apiRequest(endpoint, options = {}) {
+                const url = `https://api.github.com/repos/${this.config.repoOwner}/${this.config.repoName}${endpoint}`;
+                const headers = {
+                    'Accept': 'application/vnd.github.v3+json',
+                    ...options.headers
+                };
+                
+                if (this.config.githubToken) {
+                    headers['Authorization'] = `token ${this.config.githubToken}`;
+                }
+                
+                const response = await fetch(url, {
+                    ...options,
+                    headers
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`Erreur GitHub: ${response.status} ${response.statusText}`);
+                }
+                
+                return response.json();
+            }
+            
+            async loadCSVList() {
+                try {
+                    let endpoint = '/contents/';
+                    if (this.config.repoPath) {
+                        endpoint = `/contents/${this.config.repoPath}`;
+                    }
+                    
+                    const contents = await this.apiRequest(endpoint);
+                    
+                    this.csvFiles = contents.filter(item => 
+                        item.type === 'file' && item.name.endsWith('.csv')
+                    );
+                    
+                    const csvList = this.csvFiles.map(file => file.name);
+                    localStorage.setItem('leitnerCSVList', JSON.stringify(csvList));
+                    
+                    return this.csvFiles;
+                } catch (error) {
+                    console.error('Erreur de chargement de la liste CSV:', error);
+                    throw error;
+                }
+            }
+            
+            async loadCSVContent(url) {
+                try {
+                    const response = await fetch(url);
+                    if (!response.ok) {
+                        throw new Error(`Erreur HTTP: ${response.status}`);
+                    }
+                    return await response.text();
+                } catch (error) {
+                    console.error('Erreur de chargement du contenu CSV:', error);
+                    throw error;
+                }
+            }
+            
+            parseCSV(csvContent) {
+                const lines = csvContent.split('\n').filter(line => line.trim() !== '');
+                
+                if (lines.length < 2) {
+                    throw new Error('Fichier CSV vide ou mal formaté');
+                }
+                
+                const headers = lines[0].split(',').map(h => h.trim());
+                const expectedHeaders = [
+                    'question_content',
+                    'question_content_image',
+                    'answer_content',
+                    'answer_content_image',
+                    'box_number',
+                    'last_reviewed'
+                ];
+                
+                if (headers.length !== expectedHeaders.length || !expectedHeaders.every((h, i) => headers[i] === h)) {
+                    throw new Error('Format de fichier CSV invalide. Les en-têtes doivent être: ' + expectedHeaders.join(', '));
+                }
+                
+                const importedCards = [];
+                for (let i = 1; i < lines.length; i++) {
+                    const values = this.parseCSVLine(lines[i]);
+                    if (values.length < 6) continue;
+                    
+                    importedCards.push({
+                        id: Date.now() + i,
+                        question: values[0].replace(/^"|"$/g, ''),
+                        questionImage: values[1].replace(/^"|"$/g, ''),
+                        answer: values[2].replace(/^"|"$/g, ''),
+                        answerImage: values[3].replace(/^"|"$/g, ''),
+                        box: parseInt(values[4]) || 1,
+                        lastReview: new Date(values[5].replace(/^"|"$/g, '')).getTime() || Date.now()
+                    });
+                }
+                
+                return importedCards;
+            }
+            
+            parseCSVLine(line) {
+                const values = [];
+                let current = '';
+                let inQuotes = false;
+                
+                for (let i = 0; i < line.length; i++) {
+                    const char = line[i];
+                    
+                    if (char === '"') {
+                        inQuotes = !inQuotes;
+                    } else if (char === ',' && !inQuotes) {
+                        values.push(current);
+                        current = '';
+                    } else {
+                        current += char;
+                    }
+                }
+                
+                values.push(current);
+                return values.map(v => v.trim());
+            }
+
+            getImageUrl(imagePath, imageType = 'question') {
+                if (!imagePath) return null;
+                
+                if (imagePath.startsWith('http')) return imagePath;
+                if (imagePath.startsWith('data:')) return imagePath;
+                
+                const baseUrl = `https://raw.githubusercontent.com/${this.config.repoOwner}/${this.config.repoName}/main/`;
+                
+                let fullPath = this.config.repoPath || '';
+                
+                if (fullPath && !fullPath.endsWith('/')) {
+                    fullPath += '/';
+                }
+                
+                if (imagePath.startsWith('images_questions/')) {
+                    fullPath += imagePath;
+                } 
+                else if (imagePath.startsWith('images_reponses/')) {
+                    fullPath += imagePath;
+                }
+                else {
+                    if (imageType === 'question') {
+                        fullPath += 'images_questions/';
+                    } else if (imageType === 'answer') {
+                        fullPath += 'images_reponses/';
+                    }
+                    
+                    fullPath += imagePath;
+                }
+                
+                return baseUrl + fullPath;
+            }
+            
+            simplifyImagePath(imageUrl, imageType = 'question') {
+                if (!imageUrl) return '';
+                
+                if (imageUrl.includes('raw.githubusercontent.com')) {
+                    const parts = imageUrl.split('/');
+                    const filename = parts[parts.length - 1];
+                    
+                    if (imageUrl.includes('images_questions')) {
+                        return `images_questions/${filename}`;
+                    }
+                    else if (imageUrl.includes('images_reponses')) {
+                        return `images_reponses/${filename}`;
+                    }
+                    else {
+                        return filename;
+                    }
+                }
+                
+                return imageUrl;
+            }
+        }
+
+        // UIManager
+        class UIManager {
+            init(app) {
+                this.app = app;
+                this.bindEvents();
+            }
+            
+            populateCSVSelector(csvFiles) {
+                const selector = document.getElementById('csv-selector');
+                
+                selector.innerHTML = '<option value="default">Sélectionner un fichier CSV</option>';
+                
+                csvFiles.forEach(file => {
+                    const option = document.createElement('option');
+                    option.value = file.name;
+                    option.textContent = file.name;
+                    option.dataset.downloadUrl = file.download_url;
+                    option.selected = true;
+                    selector.appendChild(option);
+                });
+            }
+            
+            showCardsList(boxNumber, flashcards, reviewIntervals) {
+                this.app.currentBoxNumber = boxNumber;
+                const boxCards = flashcards.filter(card => card.box === boxNumber);
+                const cardsList = document.getElementById('cards-list');
+                cardsList.innerHTML = '';
+                
+                if (boxCards.length === 0) {
+                    cardsList.innerHTML = '<p class="text-gray-500">Aucune carte</p>';
+                } else {
+                    boxCards.forEach(card => {
+                        const cardElement = this.createCardElement(card, reviewIntervals);
+                        cardsList.appendChild(cardElement);
+                    });
+                }
+                
+                document.getElementById('current-box-number').textContent = boxNumber;
+                document.getElementById('cards-list-container').classList.remove('hidden');
+                
+                setTimeout(() => {
+                    document.getElementById('cards-list-container').scrollIntoView({ 
+                        behavior: 'smooth', 
+                        block: 'start' 
+                    });
+                }, 100);
+            }
+            
+            createCardElement(card, reviewIntervals) {
+                const element = document.createElement('div');
+                element.className = 'card-item flex items-start gap-3 p-3 hover:bg-gray-100 rounded-lg cursor-pointer';
+                element.dataset.cardId = card.id;
+                
+                let thumbnailHtml = '';
+                if (card.questionImage) {
+                    const imageUrl = this.app.github.getImageUrl(card.questionImage, 'question');
+                    thumbnailHtml = `
+                        <div class="thumbnail-container flex-shrink-0">
+                            <img src="${imageUrl}" 
+                                alt="Miniature" 
+                                class="thumbnail-image w-12 h-12 object-cover rounded border border-gray-200"
+                                onerror="this.style.display='none'">
+                        </div>
+                    `;
+                }
+                
+                const displayText = card.question || (card.questionImage ? 'Carte avec image' : 'Carte sans texte');
+                element.innerHTML = `
+                    ${thumbnailHtml}
+                    <div class="flex-1 min-w-0">
+                        <div class="text-sm font-medium text-gray-900 truncate">${displayText}</div>
+                        <div class="card-next-review text-xs text-gray-500 mt-1">
+                            Rev.: ${this.formatTime(card.lastReview + reviewIntervals[card.box - 1] * 3600 * 1000)}
+                        </div>
+                    </div>
+                `;
+                
+                element.addEventListener('click', () => {
+                    this.showCardViewer(card);
+                });
+                
+                return element;
+            }
+            
+            showCardViewer(card) {
+                this.app.currentCard = card;
+                
+                document.getElementById('question-content').innerHTML = '';
+                document.getElementById('answer-content').innerHTML = '';
+                
+                if (card.question) {
+                    const textElement = document.createElement('div');
+                    textElement.textContent = card.question;
+                    document.getElementById('question-content').appendChild(textElement);
+                }
+                
+                if (card.questionImage) {
+                    const imgElement = document.createElement('img');
+                    const imageUrl = this.app.github.getImageUrl(card.questionImage, 'question');
+                    imgElement.src = imageUrl;
+                    imgElement.alt = 'Image question';
+                    imgElement.className = 'mx-auto my-3 max-w-full max-h-[300px] w-auto h-auto object-scale-down';
+                    imgElement.onerror = "this.style.display='none'";
+                    document.getElementById('question-content').appendChild(imgElement);
+                }
+                
+                if (card.answer) {
+                    const textElement = document.createElement('div');
+                    textElement.textContent = card.answer;
+                    document.getElementById('answer-content').appendChild(textElement);
+                }
+                
+                if (card.answerImage) {
+                    const imgElement = document.createElement('img');
+                    const imageUrl = this.app.github.getImageUrl(card.answerImage, 'answer');
+                    imgElement.src = imageUrl;
+                    imgElement.alt = 'Image réponse';
+                    imgElement.className = 'mx-auto my-3 max-w-full max-h-[300px] w-auto h-auto object-scale-down';
+                    imgElement.onerror = "this.style.display='none'";
+                    document.getElementById('answer-content').appendChild(imgElement);
+                }
+                
+                document.getElementById('last-reviewed').textContent = 
+                    `Dernière révision: ${new Date(card.lastReview).toLocaleString('fr-FR')}`;
+                
+                document.getElementById('answer-section').classList.add('hidden');
+                document.getElementById('show-answer-btn').style.display = 'block';
+                document.getElementById('flashcard-container').classList.remove('hidden');
+            }
+            
+            hideCardViewer() {
+                document.getElementById('flashcard-container').classList.add('hidden');
+            }
+            
+            showCardEditor(card = null) {
+                const form = document.getElementById('card-form');
+                const title = document.getElementById('editor-title');
+                
+                if (card) {
+                    title.textContent = 'Modifier la carte';
+                    document.getElementById('card-id').value = card.id;
+                    document.getElementById('card-question').value = card.question;
+                    
+                    if (card.questionImage) {
+                        let questionImageValue = card.questionImage;
+                        if (questionImageValue.includes('/')) {
+                            const parts = questionImageValue.split('/');
+                            questionImageValue = parts[parts.length - 1];
+                        }
+                        document.getElementById('card-question-image').value = questionImageValue;
+                    } else {
+                        document.getElementById('card-question-image').value = '';
+                    }
+                    
+                    document.getElementById('card-answer').value = card.answer;
+                    
+                    if (card.answerImage) {
+                        let answerImageValue = card.answerImage;
+                        if (answerImageValue.includes('/')) {
+                            const parts = answerImageValue.split('/');
+                            answerImageValue = parts[parts.length - 1];
+                        }
+                        document.getElementById('card-answer-image').value = answerImageValue;
+                    } else {
+                        document.getElementById('card-answer-image').value = '';
+                    }
+                    
+                    if (card.questionImage) {
+                        const imageUrl = this.app.github.getImageUrl(card.questionImage, 'question');
+                        document.getElementById('question-image-preview').src = imageUrl;
+                        document.getElementById('question-image-preview').style.display = 'block';
+                        document.getElementById('question-image-preview').onerror = "this.style.display='none'";
+                    } else {
+                        document.getElementById('question-image-preview').style.display = 'none';
+                    }
+                    
+                    if (card.answerImage) {
+                        const imageUrl = this.app.github.getImageUrl(card.answerImage, 'answer');
+                        document.getElementById('answer-image-preview').src = imageUrl;
+                        document.getElementById('answer-image-preview').style.display = 'block';
+                        document.getElementById('answer-image-preview').onerror = "this.style.display='none'";
+                    } else {
+                        document.getElementById('answer-image-preview').style.display = 'none';
+                    }
+                } else {
+                    title.textContent = 'Nouvelle carte';
+                    form.reset();
+                    document.getElementById('question-image-preview').style.display = 'none';
+                    document.getElementById('answer-image-preview').style.display = 'none';
+                }
+                
+                document.getElementById('card-editor').classList.remove('hidden');
+            }
+            
+            hideCardEditor() {
+                document.getElementById('card-editor').classList.add('hidden');
+            }
+            
+            updateBoxes(flashcards, reviewIntervals) {
+                const boxesContainer = document.querySelector('.grid');
+                boxesContainer.innerHTML = '';
+                
+                for (let i = 1; i <= 5; i++) {
+                    const boxCards = flashcards.filter(card => card.box === i);
+                    const reviewCount = boxCards.filter(card => 
+                        Date.now() >= card.lastReview + reviewIntervals[i - 1] * 3600 * 1000
+                    ).length;
+                    
+                    const boxElement = document.createElement('div');
+                    boxElement.className = `bg-white rounded-lg shadow-md p-4 box-border-${i}`;
+                    boxElement.innerHTML = `
+                        <h3 class="text-lg font-bold text-box${i} mb-2">Boîte ${i}</h3>
+                        <p class="text-gray-600 mb-2">${boxCards.length} carte(s)</p>
+                        <p class="text-sm text-gray-500 mb-3">${reviewCount} à réviser</p>
+                        <button class="view-box-btn w-full bg-gray-200 hover:bg-gray-300 py-2 rounded font-medium" data-box="${i}">
+                            Voir les cartes
+                        </button>
+                    `;
+                    
+                    boxesContainer.appendChild(boxElement);
+                }
+                
+                document.querySelectorAll('.view-box-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const boxNumber = parseInt(btn.dataset.box);
+                        this.showCardsList(boxNumber, flashcards, reviewIntervals);
+                    });
+                });
+            }
+            
+            formatTime(timestamp) {
+                const date = new Date(timestamp);
+                const now = Date.now();
+                const diff = timestamp - now;
+                
+                if (diff < 0) {
+                    return 'Maintenant';
+                }
+                
+                const hours = Math.floor(diff / (1000 * 60 * 60));
+                if (hours < 24) {
+                    return `Dans ${hours} heure${hours > 1 ? 's' : ''}`;
+                }
+                
+                const days = Math.floor(hours / 24);
+                return `Dans ${days} jour${days > 1 ? 's' : ''}`;
+            }
+            
+            showMessage(message, type = 'info') {
+                const messageDiv = document.createElement('div');
+                messageDiv.className = `fixed top-4 right-4 p-4 rounded-lg shadow-lg z-50 ${
+                    type === 'error' ? 'bg-red-500 text-white' : 
+                    type === 'success' ? 'bg-green-500 text-white' : 
+                    'bg-blue-500 text-white'
+                }`;
+                messageDiv.textContent = message;
+                
+                document.body.appendChild(messageDiv);
+                
+                setTimeout(() => {
+                    messageDiv.remove();
+                }, 3000);
+            }
+            
+            bindEvents() {
+                // Bouton pour afficher la liste des cartes
+                document.querySelectorAll('.view-box-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const boxNumber = parseInt(btn.dataset.box);
+                        this.showCardsList(boxNumber, this.app.flashcards, this.app.reviewIntervals);
+                    });
+                });
+                
+                // Bouton pour fermer la liste des cartes
+                document.getElementById('close-cards-list').addEventListener('click', () => {
+                    document.getElementById('cards-list-container').classList.add('hidden');
+                });
+                
+                // Bouton pour ajouter une nouvelle carte
+                document.getElementById('add-card-btn').addEventListener('click', () => {
+                    this.showCardEditor();
+                });
+                
+                // Bouton pour annuler l'édition
+                document.getElementById('cancel-edit').addEventListener('click', () => {
+                    this.hideCardEditor();
+                });
+                
+                // Formulaire d'édition de carte
+                document.getElementById('card-form').addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    
+                    const cardId = document.getElementById('card-id').value;
+                    const question = document.getElementById('card-question').value;
+                    const questionImage = document.getElementById('card-question-image').value;
+                    const answer = document.getElementById('card-answer').value;
+                    const answerImage = document.getElementById('card-answer-image').value;
+                    
+                    if (cardId) {
+                        this.app.updateCard(parseInt(cardId), {
+                            question,
+                            questionImage,
+                            answer,
+                            answerImage
+                        });
+                    } else {
+                        this.app.addCard({
+                            question,
+                            questionImage,
+                            answer,
+                            answerImage,
+                            box: 1,
+                            lastReview: Date.now()
+                        });
+                    }
+                    
+                    this.hideCardEditor();
+                });
+                
+                // Bouton pour parcourir les images
+                document.getElementById('browse-question-image').addEventListener('click', () => {
+                    document.getElementById('question-image-upload').click();
+                });
+                
+                document.getElementById('browse-answer-image').addEventListener('click', () => {
+                    document.getElementById('answer-image-upload').click();
+                });
+                
+                // Prévisualisation des images
+                document.getElementById('question-image-upload').addEventListener('change', (e) => {
+                    const file = e.target.files[0];
+                    if (file) {
+                        const reader = new FileReader();
+                        reader.onload = (event) => {
+                            document.getElementById('question-image-preview').src = event.target.result;
+                            document.getElementById('question-image-preview').style.display = 'block';
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                });
+                
+                document.getElementById('answer-image-upload').addEventListener('change', (e) => {
+                    const file = e.target.files[0];
+                    if (file) {
+                        const reader = new FileReader();
+                        reader.onload = (event) => {
+                            document.getElementById('answer-image-preview').src = event.target.result;
+                            document.getElementById('answer-image-preview').style.display = 'block';
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                });
+                
+                // Bouton pour voir la réponse
+                document.getElementById('show-answer-btn').addEventListener('click', () => {
+                    document.getElementById('answer-section').classList.remove('hidden');
+                    document.getElementById('show-answer-btn').style.display = 'none';
+                });
+                
+                // Boutons pour évaluer la réponse
+                document.getElementById('wrong-answer').addEventListener('click', () => {
+                    this.app.moveCardToBox(this.app.currentCard, 1);
+                    this.hideCardViewer();
+                });
+                
+                document.getElementById('right-answer').addEventListener('click', () => {
+                    const currentBox = this.app.currentCard.box;
+                    const nextBox = Math.min(currentBox + 1, 5);
+                    this.app.moveCardToBox(this.app.currentCard, nextBox);
+                    this.hideCardViewer();
+                });
+                
+                // Boutons pour modifier/supprimer une carte
+                document.getElementById('edit-card-btn').addEventListener('click', () => {
+                    this.showCardEditor(this.app.currentCard);
+                    this.hideCardViewer();
+                });
+                
+                document.getElementById('delete-card-btn').addEventListener('click', () => {
+                    if (confirm('Êtes-vous sûr de vouloir supprimer cette carte ?')) {
+                        this.app.deleteCard(this.app.currentCard.id);
+                        this.hideCardViewer();
+                    }
+                });
+                
+                // Bouton pour charger un CSV
+                document.getElementById('load-csv').addEventListener('click', async () => {
+                    const selector = document.getElementById('csv-selector');
+                    const selectedOption = selector.options[selector.selectedIndex];
+                    
+                    if (selectedOption.value === 'default') {
+                        this.showMessage('Veuillez sélectionner un fichier CSV', 'error');
+                        return;
+                    }
+                    
+                    try {
+                        this.showMessage('Chargement en cours...', 'info');
+                        await this.app.loadCSV(selectedOption.dataset.downloadUrl);
+                        this.showMessage('Fichier chargé avec succès', 'success');
+                    } catch (error) {
+                        console.error('Erreur lors du chargement:', error);
+                        this.showMessage('Erreur lors du chargement: ' + error.message, 'error');
+                    }
+                });
+                
+                // Bouton pour créer un nouveau CSV
+                document.getElementById('create-csv').addEventListener('click', () => {
+                    document.getElementById('new-csv-form').classList.toggle('hidden');
+                });
+                
+                // Bouton pour sauvegarder un nouveau CSV
+                document.getElementById('save-new-csv').addEventListener('click', () => {
+                    const newName = document.getElementById('new-csv-name').value.trim();
+                    
+                    if (!newName) {
+                        this.showMessage('Veuillez entrer un nom de fichier', 'error');
+                        return;
+                    }
+                    
+                    const fileName = newName.endsWith('.csv') ? newName : `${newName}.csv`;
+                    this.app.createNewCSV(fileName);
+                    document.getElementById('new-csv-form').classList.add('hidden');
+                    document.getElementById('new-csv-name').value = '';
+                });
+                
+                // Bouton pour sauvegarder le CSV actuel
+                document.getElementById('download-csv').addEventListener('click', () => {
+                    this.app.exportToCSV();
+                });
+                
+                // Bouton pour importer un CSV local
+                document.getElementById('import-csv').addEventListener('click', () => {
+                    document.getElementById('csv-file').click();
+                });
+                
+                document.getElementById('csv-file').addEventListener('change', (e) => {
+                    const file = e.target.files[0];
+                    if (file) {
+                        const reader = new FileReader();
+                        reader.onload = (event) => {
+                            this.app.importFromCSV(event.target.result, file.name);
+                        };
+                        reader.readAsText(file);
+                    }
+                });
+                
+                // Bouton admin
+                document.getElementById('admin-button').addEventListener('click', () => {
+                    document.getElementById('admin-panel').classList.remove('hidden');
+                    this.loadAdminSettings();
+                });
+                
+                // Fermer le panneau admin
+                document.getElementById('close-admin').addEventListener('click', () => {
+                    document.getElementById('admin-panel').classList.add('hidden');
+                });
+                
+                // Sauvegarder les intervalles
+                document.getElementById('save-intervals').addEventListener('click', () => {
+                    const intervals = [];
+                    for (let i = 1; i <= 5; i++) {
+                        const value = parseInt(document.getElementById(`interval-${i}-value`).value);
+                        const unit = document.getElementById(`interval-${i}-unit`).value;
+                        
+                        let intervalHours = value;
+                        if (unit === 'days') {
+                            intervalHours = value * 24;
+                        }
+                        
+                        intervals.push(intervalHours);
+                    }
+                    
+                    this.app.saveReviewIntervals(intervals);
+                    this.showMessage('Intervalles sauvegardés', 'success');
+                });
+                
+                // Réinitialiser l'application
+                document.getElementById('reset-all').addEventListener('click', () => {
+                    if (confirm('Êtes-vous sûr de vouloir réinitialiser toutes les données ?')) {
+                        this.app.resetAll();
+                        this.showMessage('Données réinitialisées', 'success');
+                    }
+                });
+                
+                // Exporter toutes les données
+                document.getElementById('export-all').addEventListener('click', () => {
+                    this.app.exportAllData();
+                });
+                
+                // Effacer l'historique
+                document.getElementById('clear-history').addEventListener('click', () => {
+                    this.app.clearHistory();
+                    this.loadAdminSettings();
+                    this.showMessage('Historique effacé', 'success');
+                });
+            }
+            
+            loadAdminSettings() {
+                // Charger les intervalles actuels
+                for (let i = 0; i < this.app.reviewIntervals.length; i++) {
+                    const interval = this.app.reviewIntervals[i];
+                    
+                    if (interval >= 24 && interval % 24 === 0) {
+                        document.getElementById(`interval-${i+1}-value`).value = interval / 24;
+                        document.getElementById(`interval-${i+1}-unit`).value = 'days';
+                    } else {
+                        document.getElementById(`interval-${i+1}-value`).value = interval;
+                        document.getElementById(`interval-${i+1}-unit`).value = 'hours';
+                    }
+                }
+                
+                // Charger l'historique
+                const historyList = document.getElementById('history-list');
+                const history = this.app.getReviewHistory();
+                
+                historyList.innerHTML = '';
+                
+                if (history.length === 0) {
+                    historyList.innerHTML = '<p class="text-gray-500 text-center">Aucune révision enregistrée</p>';
+                } else {
+                    history.slice(0, 10).forEach(item => {
+                        const historyItem = document.createElement('div');
+                        historyItem.className = 'history-item';
+                        historyItem.innerHTML = `
+                            <div class="text-sm font-medium">${item.action}</div>
+                            <div class="text-xs text-gray-500">${new Date(item.timestamp).toLocaleString('fr-FR')}</div>
+                        `;
+                        historyList.appendChild(historyItem);
+                    });
+                }
+            }
+        }
+
+        // LeitnerApp
+        class LeitnerApp {
+            constructor() {
+                this.github = new GitHubManager();
+                this.ui = new UIManager();
+                this.flashcards = [];
+                this.reviewIntervals = [4, 12, 36, 120, 360]; // en heures
+                this.currentBoxNumber = 1;
+                this.currentCard = null;
+                this.currentCSV = '';
+            }
+            
+            init() {
+                this.loadFromLocalStorage();
+                this.ui.init(this);
+                this.ui.updateBoxes(this.flashcards, this.reviewIntervals);
+                
+                // Charger la liste des fichiers CSV
+                this.loadCSVList();
+            }
+            
+            async loadCSVList() {
+                try {
+                    const csvFiles = await this.github.loadCSVList();
+                    this.ui.populateCSVSelector(csvFiles);
+                } catch (error) {
+                    console.error('Erreur lors du chargement de la liste CSV:', error);
+                    this.ui.showMessage('Erreur lors du chargement de la liste CSV', 'error');
+                }
+            }
+            
+            async loadCSV(csvUrl) {
+                try {
+                    const csvContent = await this.github.loadCSVContent(csvUrl);
+                    const importedCards = this.github.parseCSV(csvContent);
+                    
+                    this.flashcards = importedCards;
+                    this.saveToLocalStorage();
+                    
+                    this.ui.updateBoxes(this.flashcards, this.reviewIntervals);
+                    this.ui.showMessage(`${importedCards.length} cartes chargées`, 'success');
+                    
+                    // Déterminer le nom du fichier CSV à partir de l'URL
+                    const urlParts = csvUrl.split('/');
+                    const fileName = urlParts[urlParts.length - 1];
+                    this.currentCSV = fileName;
+                    
+                    // Ajouter à l'historique
+                    this.addToHistory(`Chargé le fichier ${fileName}`);
+                    
+                } catch (error) {
+                    console.error('Erreur lors du chargement du CSV:', error);
+                    this.ui.showMessage('Erreur lors du chargement: ' + error.message, 'error');
+                }
+            }
+            
+            importFromCSV(csvContent, fileName) {
+                try {
+                    const importedCards = this.github.parseCSV(csvContent);
+                    
+                    this.flashcards = importedCards;
+                    this.saveToLocalStorage();
+                    
+                    this.ui.updateBoxes(this.flashcards, this.reviewIntervals);
+                    this.ui.showMessage(`${importedCards.length} cartes importées`, 'success');
+                    
+                    this.currentCSV = fileName;
+                    
+                    // Ajouter à l'historique
+                    this.addToHistory(`Importé le fichier ${fileName}`);
+                    
+                } catch (error) {
+                    console.error('Erreur lors de l\'importation:', error);
+                    this.ui.showMessage('Erreur lors de l\'importation: ' + error.message, 'error');
+                }
+            }
+            
+            createNewCSV(fileName) {
+                this.flashcards = [];
+                this.saveToLocalStorage();
+                
+                this.ui.updateBoxes(this.flashcards, this.reviewIntervals);
+                this.ui.showMessage('Nouveau fichier CSV créé', 'success');
+                
+                this.currentCSV = fileName;
+                
+                // Ajouter à l'historique
+                this.addToHistory(`Créé le fichier ${fileName}`);
+            }
+            
+            exportToCSV() {
+                if (this.flashcards.length === 0) {
+                    this.ui.showMessage('Aucune carte à exporter', 'error');
+                    return;
+                }
+                
+                let csvContent = 'question_content,question_content_image,answer_content,answer_content_image,box_number,last_reviewed\n';
+                
+                this.flashcards.forEach(card => {
+                    const question = `"${card.question.replace(/"/g, '""')}"`;
+                    const questionImage = `"${card.questionImage || ''}"`;
+                    const answer = `"${card.answer.replace(/"/g, '""')}"`;
+                    const answerImage = `"${card.answerImage || ''}"`;
+                    const box = card.box;
+                    const lastReviewed = `"${new Date(card.lastReview).toISOString()}"`;
+                    
+                    csvContent += `${question},${questionImage},${answer},${answerImage},${box},${lastReviewed}\n`;
+                });
+                
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                
+                const fileName = this.currentCSV || 'leitner-cards.csv';
+                link.setAttribute('href', url);
+                link.setAttribute('download', fileName);
+                link.style.visibility = 'hidden';
+                
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                
+                // Ajouter à l'historique
+                this.addToHistory(`Exporté le fichier ${fileName}`);
+                
+                this.ui.showMessage('Fichier exporté avec succès', 'success');
+            }
+            
+            exportAllData() {
+                const data = {
+                    flashcards: this.flashcards,
+                    reviewIntervals: this.reviewIntervals,
+                    currentCSV: this.currentCSV,
+                    history: this.getReviewHistory()
+                };
+                
+                const jsonContent = JSON.stringify(data, null, 2);
+                const blob = new Blob([jsonContent], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                
+                link.setAttribute('href', url);
+                link.setAttribute('download', 'leitner-backup.json');
+                link.style.visibility = 'hidden';
+                
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                
+                this.ui.showMessage('Sauvegarde exportée', 'success');
+            }
+            
+            addCard(cardData) {
+                const newCard = {
+                    id: Date.now(),
+                    ...cardData
+                };
+                
+                this.flashcards.push(newCard);
+                this.saveToLocalStorage();
+                this.ui.updateBoxes(this.flashcards, this.reviewIntervals);
+                
+                this.ui.showMessage('Carte ajoutée', 'success');
+                
+                // Ajouter à l'historique
+                this.addToHistory('Ajouté une nouvelle carte');
+                
+                return newCard;
+            }
+            
+            updateCard(cardId, updates) {
+                const cardIndex = this.flashcards.findIndex(card => card.id === cardId);
+                
+                if (cardIndex !== -1) {
+                    this.flashcards[cardIndex] = {
+                        ...this.flashcards[cardIndex],
+                        ...updates
+                    };
+                    
+                    this.saveToLocalStorage();
+                    this.ui.updateBoxes(this.flashcards, this.reviewIntervals);
+                    
+                    this.ui.showMessage('Carte mise à jour', 'success');
+                    
+                    // Ajouter à l'historique
+                    this.addToHistory('Modifié une carte');
+                }
+            }
+            
+            deleteCard(cardId) {
+                this.flashcards = this.flashcards.filter(card => card.id !== cardId);
+                this.saveToLocalStorage();
+                this.ui.updateBoxes(this.flashcards, this.reviewIntervals);
+                
+                this.ui.showMessage('Carte supprimée', 'success');
+                
+                // Ajouter à l'historique
+                this.addToHistory('Supprimé une carte');
+            }
+            
+            moveCardToBox(card, newBox) {
+                const cardIndex = this.flashcards.findIndex(c => c.id === card.id);
+                
+                if (cardIndex !== -1) {
+                    this.flashcards[cardIndex].box = newBox;
+                    this.flashcards[cardIndex].lastReview = Date.now();
+                    
+                    this.saveToLocalStorage();
+                    this.ui.updateBoxes(this.flashcards, this.reviewIntervals);
+                    
+                    // Ajouter à l'historique
+                    this.addToHistory(`Déplacé une carte vers la boîte ${newBox}`);
+                }
+            }
+            
+            saveReviewIntervals(intervals) {
+                this.reviewIntervals = intervals;
+                this.saveToLocalStorage();
+                this.ui.updateBoxes(this.flashcards, this.reviewIntervals);
+            }
+            
+            addToHistory(action) {
+                const history = this.getReviewHistory();
+                history.unshift({
+                    action,
+                    timestamp: Date.now()
+                });
+                
+                // Garder seulement les 50 dernières entrées
+                if (history.length > 50) {
+                    history.pop();
+                }
+                
+                localStorage.setItem('leitnerHistory', JSON.stringify(history));
+            }
+            
+            getReviewHistory() {
+                const history = localStorage.getItem('leitnerHistory');
+                return history ? JSON.parse(history) : [];
+            }
+            
+            clearHistory() {
+                localStorage.removeItem('leitnerHistory');
+            }
+            
+            resetAll() {
+                this.flashcards = [];
+                this.reviewIntervals = [4, 12, 36, 120, 360];
+                this.currentCSV = '';
+                
+                localStorage.removeItem('leitnerFlashcards');
+                localStorage.removeItem('leitnerIntervals');
+                localStorage.removeItem('leitnerCurrentCSV');
+                
+                this.ui.updateBoxes(this.flashcards, this.reviewIntervals);
+                this.ui.showMessage('Toutes les données ont été réinitialisées', 'success');
+                
+                // Ajouter à l'historique
+                this.addToHistory('Réinitialisé toutes les données');
+            }
+            
+            loadFromLocalStorage() {
+                const savedFlashcards = localStorage.getItem('leitnerFlashcards');
+                const savedIntervals = localStorage.getItem('leitnerIntervals');
+                const savedCSV = localStorage.getItem('leitnerCurrentCSV');
+                
+                if (savedFlashcards) {
+                    this.flashcards = JSON.parse(savedFlashcards);
+                }
+                
+                if (savedIntervals) {
+                    this.reviewIntervals = JSON.parse(savedIntervals);
+                }
+                
+                if (savedCSV) {
+                    this.currentCSV = savedCSV;
+                }
+            }
+            
+            saveToLocalStorage() {
+                localStorage.setItem('leitnerFlashcards', JSON.stringify(this.flashcards));
+                localStorage.setItem('leitnerIntervals', JSON.stringify(this.reviewIntervals));
+                localStorage.setItem('leitnerCurrentCSV', this.currentCSV);
+            }
+        }
+
+        // Initialiser l'application
+        document.addEventListener('DOMContentLoaded', () => {
+            const app = new LeitnerApp();
+            window.leitnerApp = app;
+            app.init();
+        });
+    </script>
 </body>
 </html>
